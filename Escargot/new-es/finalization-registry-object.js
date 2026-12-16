@@ -72,6 +72,9 @@ gc();
 gc();
 gc();
 gc();
+// FR cleanup callbacks are deferred to a job (see
+// FinalizationRegistryObject::finalizer); drain so the deferred callback runs.
+drainJobQueue();
 assert(called);
 
 function test2() {
@@ -128,6 +131,8 @@ gc();
 gc();
 gc();
 gc();
+// Deferred FR cleanup callbacks run when the job queue is drained.
+drainJobQueue();
 assert(callCount == 1000);
 print("NOCRASH");
 
@@ -197,6 +202,8 @@ gc();
 gc();
 gc();
 gc();
+// Deferred FR cleanup callbacks run when the job queue is drained.
+drainJobQueue();
 assert(called);
 print("NOCRASH");
 
@@ -221,6 +228,8 @@ gc();
 gc();
 gc();
 gc();
+// Deferred FR cleanup callbacks run when the job queue is drained.
+drainJobQueue();
 assert(called);
 assert(callCount == 1000);
 assert(!wr.unregister(token));
@@ -248,6 +257,8 @@ gc();
 gc();
 gc();
 gc();
+// Deferred FR cleanup callbacks run when the job queue is drained.
+drainJobQueue();
 assert(called);
 assert(callCount == 1000);
 print("NOCRASH");
@@ -297,7 +308,43 @@ gc();
 gc();
 gc();
 gc();
+// Deferred FR cleanup callbacks run when the job queue is drained. The
+// callback here calls alloc() to force a GC; running it as a job (not inside
+// the finalizer) makes that re-entrant GC safe.
+drainJobQueue();
 assert(called);
 assert(callCount == 100);
 assert(!wr.unregister(token));
+print("NOCRASH");
+
+// A cleanup callback runs from a job, never from inside the collection that
+// found its target dead, so it cannot reenter the engine at an allocation.
+called = false;
+var calledDuringGC = false;
+var inGC = false;
+function test12() {
+  var target = {};
+  wr = new FinalizationRegistry((value)=> {
+    called = true;
+    if (inGC) {
+      calledDuringGC = true;
+    }
+    // compiling new code here would start a nested parse
+    (new Function("return 1 + 2"))();
+  });
+  wr.register(target, "deferred");
+  target = null;
+}
+
+runTest("test12();");
+inGC = true;
+alloc();
+gc();
+gc();
+gc();
+gc();
+inGC = false;
+assert(!calledDuringGC);
+drainJobQueue();
+assert(called);
 print("NOCRASH");
