@@ -284,16 +284,21 @@ gc();
 gc();
 gc();
 gc();
+// If conservative scanning keeps the registry alive, its callbacks are queued;
+// run them here instead of leaving them to the next test's drain.
+drainJobQueue();
 print("NOCRASH");
 
-called = false;
-callCount = 0;
+// Earlier tests' registries can still be live, and their callbacks now run
+// from jobs drained here, so count this registry's callbacks on their own.
+var test11Called = false;
+var test11CallCount = 0;
 function test11() {
   var target = {};
   token = {};
   wr = new FinalizationRegistry((value)=> {
-    called = true;
-    callCount++;
+    test11Called = true;
+    test11CallCount++;
     alloc(); // trigger GC in finalizer
   });
   for (var i = 0; i < 100; i++) {
@@ -312,20 +317,20 @@ gc();
 // callback here calls alloc() to force a GC; running it as a job (not inside
 // the finalizer) makes that re-entrant GC safe.
 drainJobQueue();
-assert(called);
-assert(callCount == 100);
+assert(test11Called);
+assert(test11CallCount == 100);
 assert(!wr.unregister(token));
 print("NOCRASH");
 
 // A cleanup callback runs from a job, never from inside the collection that
 // found its target dead, so it cannot reenter the engine at an allocation.
-called = false;
+var test12Called = false;
 var calledDuringGC = false;
 var inGC = false;
 function test12() {
   var target = {};
   wr = new FinalizationRegistry((value)=> {
-    called = true;
+    test12Called = true;
     if (inGC) {
       calledDuringGC = true;
     }
@@ -346,5 +351,5 @@ gc();
 inGC = false;
 assert(!calledDuringGC);
 drainJobQueue();
-assert(called);
+assert(test12Called);
 print("NOCRASH");
