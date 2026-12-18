@@ -284,6 +284,9 @@ gc();
 gc();
 gc();
 gc();
+// If conservative scanning keeps the registry alive, its callbacks are queued;
+// run them here instead of leaving them to the next test's drain.
+drainJobQueue();
 print("NOCRASH");
 
 // Earlier tests' registries can still be live, and their callbacks now run
